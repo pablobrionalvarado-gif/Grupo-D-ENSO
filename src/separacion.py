@@ -16,7 +16,7 @@ from collections.abc import Callable
 
 import pandas as pd
 
-from src.preprocesado import COLUMNA, contar_inexistentes
+from src.preprocesado import contar_inexistentes
 
 UNIDADES = {
     "hora": "hours", "horas": "hours", "h": "hours",
