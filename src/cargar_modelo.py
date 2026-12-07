@@ -20,6 +20,7 @@ Para guardarlo (lo usa la tarea #34):
 
 import os
 import pickle
+from collections.abc import Callable
 
 import joblib
 
@@ -41,20 +42,24 @@ def listar_modelos(carpeta: str = CARPETA_MODELOS) -> list[str]:
     )
 
 
-def elegir_archivo(carpeta: str = CARPETA_MODELOS) -> str:
-    """Muestra un menú en consola para elegir un modelo guardado o escribir una ruta."""
+def elegir_archivo(carpeta: str = CARPETA_MODELOS, entrada: Callable[[str], str] = input) -> str:
+    """Muestra un menú en consola para elegir un modelo guardado o escribir una ruta.
+
+    Args:
+        entrada: función para leer de consola. Se puede sustituir en los tests.
+    """
     modelos = listar_modelos(carpeta)
     print("\n=== Cargar modelo ===")
     if modelos:
         for i, ruta in enumerate(modelos, start=1):
             print(f"  {i}. {os.path.basename(ruta)}")
         print("  0. Escribir otra ruta")
-        opcion = input("Elige un modelo: ").strip()
+        opcion = entrada("Elige un modelo: ").strip()
         if opcion.isdigit() and 1 <= int(opcion) <= len(modelos):
             return modelos[int(opcion) - 1]
     else:
         print(f"No hay modelos guardados en '{carpeta}/'.")
-    return input("Ruta del archivo del modelo (.joblib o .pkl): ").strip().strip('"')
+    return entrada("Ruta del archivo del modelo (.joblib o .pkl): ").strip().strip('"')
 
 
 def cargar_modelo(ruta: str) -> dict:
@@ -67,6 +72,8 @@ def cargar_modelo(ruta: str) -> dict:
         raise ErrorCargaModelo(f"El archivo no existe: {ruta}")
     if not ruta.lower().endswith(EXTENSIONES):
         raise ErrorCargaModelo("Formato no válido: el archivo debe ser .joblib o .pkl")
+    if os.path.getsize(ruta) == 0:
+        raise ErrorCargaModelo("Archivo corrupto: el archivo está vacío.")
 
     try:
         if ruta.lower().endswith(".pkl"):
@@ -88,10 +95,31 @@ def cargar_modelo(ruta: str) -> dict:
     return paquete
 
 
+def menu_cargar_modelo(carpeta: str = CARPETA_MODELOS,
+                       entrada: Callable[[str], str] = input) -> dict | None:
+    """Pide un modelo hasta que se carga bien o el usuario decide no reintentar (tarea #36).
+
+    Si el archivo no es válido o está corrupto, muestra el error y ofrece cargar
+    otro. Nunca lanza excepciones, para no afectar al resto de la aplicación.
+
+    Returns:
+        El paquete del modelo cargado, o None si el usuario cancela.
+    """
+    while True:
+        ruta = elegir_archivo(carpeta, entrada)
+        try:
+            paquete = cargar_modelo(ruta)
+        except ErrorCargaModelo as error:
+            print(f"\nError: {error}")
+            reintentar = entrada("¿Quieres intentar cargar otro archivo? (s/n): ")
+            if reintentar.strip().lower() in ("s", "si", "sí"):
+                continue
+            print("Carga de modelo cancelada.")
+            return None
+
+        print(f"\nModelo '{paquete['nombre']}' recuperado correctamente desde {ruta}.")
+        return paquete
+
+
 if __name__ == "__main__":
-    ruta = elegir_archivo()
-    try:
-        paquete = cargar_modelo(ruta)
-        print(f"\nModelo '{paquete['nombre']}' recuperado correctamente.")
-    except ErrorCargaModelo as error:
-        print(f"\nError: {error}")
+    menu_cargar_modelo()
