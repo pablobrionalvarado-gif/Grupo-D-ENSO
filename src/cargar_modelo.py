@@ -1,21 +1,17 @@
 """Carga de modelos predictivos guardados (HU #3).
 
-FORMATO ACORDADO DEL "PAQUETE" DE MODELO
-Cada modelo se guarda (con joblib o pickle) como un diccionario con estas claves:
+FORMATO DEL "PAQUETE" DE MODELO
+Cada modelo se guarda con guardar_modelo() (src/guardar_modelo.py, tarea #34)
+como un diccionario con esta estructura:
 
     {
         "modelo": <objeto entrenado, con .predict()>,
-        "nombre": "Regresión lineal",               # método predictivo
-        "descripcion": "Previsión de demanda a corto plazo",
-        "variable": "demanda_real",                 # variable observada
-        "paso_temporal": "5 min",                   # paso temporal de los datos
-        "hiperparametros": {"fit_intercept": True}, # valores de los hiperparámetros
+        "descripcion": {"paso_temporal": "5min", "variable": "demanda_real"},
+        "metodo": {"nombre": "RandomForestRegressor", "hiperparametros": {...}},
         "metricas": {"MAE": 120.5, "RMSE": 160.2, "MAPE": 0.45},
     }
 
-Para guardarlo (lo usa la tarea #34):
-    import joblib
-    joblib.dump(paquete, "models/regresion.joblib")
+Al cargarlo se muestra su información con mostrar_info_modelo() (tarea #37).
 """
 
 import os
@@ -24,9 +20,14 @@ from collections.abc import Callable
 
 import joblib
 
+try:  # funciona con "python src/cargar_modelo.py" y con "python -m src.cargar_modelo"
+    from src.info_modelo import mostrar_info_modelo
+except ImportError:
+    from info_modelo import mostrar_info_modelo
+
 CARPETA_MODELOS = "models"
 EXTENSIONES = (".joblib", ".pkl")
-CLAVES_OBLIGATORIAS = ("modelo", "nombre", "variable", "paso_temporal", "hiperparametros", "metricas")
+CLAVES_OBLIGATORIAS = ("modelo", "descripcion", "metodo", "metricas")
 
 
 class ErrorCargaModelo(Exception):
@@ -89,6 +90,8 @@ def cargar_modelo(ruta: str) -> dict:
     faltan = [c for c in CLAVES_OBLIGATORIAS if c not in paquete]
     if faltan:
         raise ErrorCargaModelo(f"Al paquete del modelo le faltan datos: {faltan}")
+    if not isinstance(paquete["descripcion"], dict) or not isinstance(paquete["metodo"], dict):
+        raise ErrorCargaModelo("La descripción o el método del modelo no tienen el formato esperado.")
     if not hasattr(paquete["modelo"], "predict"):
         raise ErrorCargaModelo("El objeto guardado no es un modelo predictivo (no tiene .predict()).")
 
@@ -117,7 +120,9 @@ def menu_cargar_modelo(carpeta: str = CARPETA_MODELOS,
             print("Carga de modelo cancelada.")
             return None
 
-        print(f"\nModelo '{paquete['nombre']}' recuperado correctamente desde {ruta}.")
+        nombre = paquete["metodo"].get("nombre", "sin nombre")
+        print(f"\nModelo '{nombre}' recuperado correctamente desde {ruta}.\n")
+        mostrar_info_modelo(paquete)
         return paquete
 
 
