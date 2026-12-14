@@ -19,11 +19,8 @@ def paquete():
     modelo = LinearRegression().fit([[0], [1], [2]], [0, 1, 2])
     return {
         "modelo": modelo,
-        "nombre": "Regresión lineal",
-        "descripcion": "Previsión de demanda a corto plazo",
-        "variable": "demanda_real",
-        "paso_temporal": "5 min",
-        "hiperparametros": {"fit_intercept": True},
+        "descripcion": {"paso_temporal": "5min", "variable": "demanda_real"},
+        "metodo": {"nombre": "Regresión lineal", "hiperparametros": {"fit_intercept": True}},
         "metricas": {"MAE": 1.0, "RMSE": 1.5, "MAPE": 0.8},
     }
 
@@ -52,7 +49,7 @@ def test_carga_pkl(tmp_path, paquete):
     ruta = tmp_path / "modelo.pkl"
     with open(ruta, "wb") as f:
         pickle.dump(paquete, f)
-    assert cargar_modelo(str(ruta))["nombre"] == "Regresión lineal"
+    assert cargar_modelo(str(ruta))["metodo"]["nombre"] == "Regresión lineal"
 
 
 def test_archivo_inexistente(tmp_path):
@@ -119,7 +116,7 @@ def test_listar_modelos(carpeta):
 
 def test_menu_elige_de_la_lista_y_confirma(carpeta, capsys):
     cargado = menu_cargar_modelo(str(carpeta), respuestas("1"))
-    assert cargado["variable"] == "demanda_real"
+    assert cargado["descripcion"]["variable"] == "demanda_real"
     assert "recuperado correctamente" in capsys.readouterr().out
 
 
