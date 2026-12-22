@@ -1,5 +1,6 @@
 import importlib
 from pathlib import Path
+from types import SimpleNamespace
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
@@ -139,3 +140,27 @@ class PanelResultadoOptimizacion(ttk.LabelFrame):
         self.lbl_guardado.configure(text=f"Guardado: {nombre_archivo}")
         messagebox.showinfo("Guardado correcto", f"Modelo optimizado guardado en:\n{ruta}")
         return ruta
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    root.title("Resultado de Optimización — REE / MLSoft")
+    root.geometry("620x300")
+
+    panel = PanelResultadoOptimizacion(
+        root,
+        paso_temporal="1 hora",
+        variable_observada="demanda_real",
+        nombre_metodo="Ridge Regression",
+    )
+    panel.pack(fill="both", expand=True, padx=12, pady=12)
+
+    resultado_demo = SimpleNamespace(
+        mejores_params_globales={"alpha": 1.0, "fit_intercept": True},
+        metrica_general=0.014250,
+        ventanas=[None] * 6,
+        modelo_optimizado={"metodo": "Ridge", "alpha": 1.0},
+    )
+    panel.set_resultado(resultado_demo)  # type: ignore[arg-type]
+
+    root.mainloop()

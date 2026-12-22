@@ -63,15 +63,12 @@ class PanelOptimizacion(ttk.LabelFrame):
             ("Ventana test (filas):", self.var_test),
             ("Avance / paso (filas):", self.var_paso),
         ]
+        self._entradas: list[ttk.Entry] = []
         for fila, (etiqueta, var) in enumerate(campos):
             ttk.Label(grid, text=etiqueta).grid(row=fila, column=0, sticky="w", padx=(0, 8), pady=2)
             entrada = ttk.Entry(grid, textvariable=var, width=12)
             entrada.grid(row=fila, column=1, sticky="w", pady=2)
-            self._entradas.append(entrada) if hasattr(self, "_entradas") else None
-
-        self._entradas = [
-            child for child in grid.winfo_children() if isinstance(child, ttk.Entry)
-        ]
+            self._entradas.append(entrada)
 
         botones = ttk.Frame(self)
         botones.pack(fill="x", pady=(0, 8))
@@ -162,3 +159,27 @@ class PanelOptimizacion(ttk.LabelFrame):
             return
         if callable(self.on_optimizar):
             self.on_optimizar(resumen)
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    root.title("Optimizador de Modelos Predictivos — REE / MLSoft")
+    root.geometry("540x380")
+
+    def _aviso_optimizacion(resumen: ResumenVentanas) -> None:
+        messagebox.showinfo(
+            "Optimización iniciada",
+            f"Optimización ejecutada sobre {resumen.total_incrementos} incrementos.",
+        )
+
+    panel = PanelOptimizacion(root, on_optimizar=_aviso_optimizacion)
+    panel.pack(fill="both", expand=True, padx=12, pady=12)
+
+    # Datos de ejemplo (2.000 horas) para visualizar los incrementos
+    fechas = pd.date_range("2026-01-01", periods=2000, freq="h")
+    df_demo = pd.DataFrame({"demanda_real": 25000.0}, index=fechas)
+    panel.set_datos(df_demo)
+    panel.set_modelo_disponible({"modelo": "Ridge"})
+    panel.calcular_ventanas()
+
+    root.mainloop()

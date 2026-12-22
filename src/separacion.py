@@ -46,15 +46,23 @@ def parsear_ventana(texto: str) -> pd.DateOffset:
     return pd.DateOffset(**{UNIDADES[unidad]: numero})
 
 
-def separar_train_test(df: pd.DataFrame, ventana_test: pd.DateOffset,
-                       ventana_train: pd.DateOffset | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def separar_train_test(
+    df: pd.DataFrame,
+    ventana_test: pd.DateOffset | float | None = None,
+    ventana_train: pd.DateOffset | None = None,
+    proporcion_test: float = 0.2,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Separa el dataset en dos ventanas temporales consecutivas y disjuntas.
 
     Args:
         df: datos preprocesados con índice temporal ordenado.
-        ventana_test: tamaño de la ventana de test (la más reciente).
+        ventana_test: tamaño de la ventana de test (la más reciente) como DateOffset.
+            Si es None, se calcula cronológicamente usando `proporcion_test`.
+            Si es un float entre 0 y 1, se interpreta como proporción de test.
         ventana_train: tamaño de la ventana de entrenamiento, justo antes del
             test. Si es None, se usan todos los datos anteriores al test.
+        proporcion_test: proporción del conjunto más reciente reservada para test
+            cuando no se especifica `ventana_test` (por defecto 0.2 = 20 %).
 
     Returns:
         (train, test)
@@ -70,6 +78,26 @@ def separar_train_test(df: pd.DataFrame, ventana_test: pd.DateOffset,
         )
 
     df = df.sort_index()
+
+    # Modo retrocompatible: sin ventana_test explícita (o pasando proporción float)
+    if ventana_test is None or isinstance(ventana_test, (int, float)):
+        prop = float(proporcion_test if ventana_test is None else ventana_test)
+        if not (0.0 < prop < 1.0):
+            raise ErrorSeparacion(
+                f"La proporción de test debe estar entre 0 y 1 (recibido: {prop})."
+            )
+        n_total = len(df)
+        n_test = max(1, int(round(n_total * prop)))
+        n_train = n_total - n_test
+        if n_train <= 0 or n_test <= 0:
+            raise ErrorSeparacion(
+                "No hay datos suficientes: uno de los dos conjuntos quedaría vacío."
+            )
+        train = df.iloc[:n_train]
+        test = df.iloc[n_train:]
+        return train, test
+
+    # Modo por ventanas temporales (pd.DateOffset)
     paso = df.index.to_series().diff().mode().iloc[0] if len(df) > 1 else pd.Timedelta(0)
     fin = df.index.max() + paso  # límite superior exclusivo
     inicio_test = fin - ventana_test
@@ -88,8 +116,10 @@ def separar_train_test(df: pd.DataFrame, ventana_test: pd.DateOffset,
     return train, test
 
 
-def menu_separacion(df: pd.DataFrame, entrada: Callable[[str], str] = input
-                    ) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+def menu_separacion(
+    df: pd.DataFrame,
+    entrada: Callable[[str], str] = input,
+) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     """Pide por consola el tamaño de las ventanas y separa los datos.
 
     Returns:
@@ -113,15 +143,4 @@ def menu_separacion(df: pd.DataFrame, entrada: Callable[[str], str] = input
 
 if __name__ == "__main__":
     from src.carga_datos import ErrorImportacion, detectar_inexistentes, importar_csv, previsualizar
-    from src.preprocesado import menu_preprocesado
-
-    ruta = input("Ruta del archivo CSV: ").strip().strip('"')
-    try:
-        datos = importar_csv(ruta)
-        previsualizar(datos)
-        datos, _ = detectar_inexistentes(datos)
-        datos = menu_preprocesado(datos)
-        if datos is not None:
-            menu_separacion(datos)
-    except ErrorImportacion as error:
-        print(f"\nError: {error}")
+    from src.preprocesado import menu_preproces

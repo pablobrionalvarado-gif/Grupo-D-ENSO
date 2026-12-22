@@ -5,6 +5,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+import numpy as np
 import pandas as pd
 
 import src.preprocesado as mod_preprocesado
@@ -258,24 +259,75 @@ class AplicacionPrevisionGUI(tk.Tk):
         ).pack(side=tk.RIGHT)
 
     def _construir_placeholders_siguientes_tareas(self) -> None:
-        marco_ent = ttk.LabelFrame(
-            self.tab_modelo, text="Creación, Entrenamiento y Evaluación del Modelo", padding=16
+        # ── Pestaña 2: Entrenamiento y Evaluación ──────────────────────
+        marco_cfg = ttk.LabelFrame(
+            self.tab_modelo, text="Paso 2.1 — Configuración del Modelo", padding=10
         )
-        marco_ent.pack(fill=tk.BOTH, expand=True)
-        ttk.Label(
-            marco_ent,
-            text="Contenedor preparado para entrenar el modelo con train y calcular métricas con test.",
-        ).pack(anchor=tk.W)
+        marco_cfg.pack(fill=tk.X, pady=(0, 10))
+
+        ttk.Label(marco_cfg, text="Algoritmo:").pack(side=tk.LEFT, padx=(0, 8))
+        self.var_algoritmo = tk.StringVar(value="Regresión Lineal")
+        ttk.Combobox(
+            marco_cfg,
+            textvariable=self.var_algoritmo,
+            values=["Regresión Lineal", "Ridge", "Random Forest"],
+            state="readonly",
+            width=22,
+        ).pack(side=tk.LEFT, padx=(0, 16))
+
+        ttk.Button(
+            marco_cfg, text="1. Entrenar Modelo (Train)", command=self._entrenar_modelo
+        ).pack(side=tk.LEFT, padx=(0, 8))
+
+        ttk.Button(
+            marco_cfg, text="2. Evaluar en Test", command=self._evaluar_modelo
+        ).pack(side=tk.LEFT)
+
+        marco_met = ttk.LabelFrame(
+            self.tab_modelo, text="Paso 2.2 — Métricas de Evaluación (Conjunto de Test)", padding=10
+        )
+        marco_met.pack(fill=tk.X, pady=(0, 10))
+
+        self.var_mae = tk.StringVar(value="—")
+        self.var_rmse = tk.StringVar(value="—")
+        self.var_r2 = tk.StringVar(value="—")
+        self.var_mape = tk.StringVar(value="—")
+
+        for idx, (titulo, var) in enumerate(
+            [
+                ("MAE (MW):", self.var_mae),
+                ("RMSE (MW):", self.var_rmse),
+                ("R²:", self.var_r2),
+                ("MAPE (%):", self.var_mape),
+            ]
+        ):
+            ttk.Label(marco_met, text=titulo, font=("Segoe UI", 9, "bold")).grid(
+                row=0, column=idx * 2, sticky=tk.W, padx=(12 if idx else 4, 4), pady=4
+            )
+            ttk.Label(marco_met, textvariable=var, foreground="#1f4e78", font=("Segoe UI", 10)).grid(
+                row=0, column=idx * 2 + 1, sticky=tk.W, padx=(0, 16), pady=4
+            )
+
+        marco_res = ttk.LabelFrame(
+            self.tab_modelo, text="Resumen del Entrenamiento y Evaluación", padding=10
+        )
+        marco_res.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+
+        self.txt_resumen_modelo = tk.Text(
+            marco_res, height=10, wrap=tk.WORD, state=tk.DISABLED, font=("Consolas", 9)
+        )
+        self.txt_resumen_modelo.pack(fill=tk.BOTH, expand=True)
 
         nav_mod = ttk.Frame(self.tab_modelo)
-        nav_mod.pack(fill=tk.X, pady=(12, 0))
-        ttk.Button(nav_mod, text="← Anterior: Datos y Variables", command=lambda: self.navegar_a(0)).pack(
-            side=tk.LEFT
-        )
-        ttk.Button(nav_mod, text="Siguiente: Gráfica y Ficha →", command=lambda: self.navegar_a(2)).pack(
-            side=tk.RIGHT
-        )
+        nav_mod.pack(fill=tk.X, pady=(4, 0))
+        ttk.Button(
+            nav_mod, text="← Anterior: Datos y Variables", command=lambda: self.navegar_a(0)
+        ).pack(side=tk.LEFT)
+        ttk.Button(
+            nav_mod, text="Siguiente: Gráfica y Ficha →", command=lambda: self.navegar_a(2)
+        ).pack(side=tk.RIGHT)
 
+        # ── Pestaña 3: Placeholder ─────────────────────────────────────
         marco_vis = ttk.LabelFrame(
             self.tab_visualizacion,
             text="Curva de Demanda y Ventanas de Información del Modelo",
@@ -418,6 +470,118 @@ class AplicacionPrevisionGUI(tk.Tk):
             )
         except Exception as exc:
             messagebox.showerror("Error en selección / separación", str(exc))
+
+    def _escribir_resumen_modelo(self, texto: str) -> None:
+        self.txt_resumen_modelo.config(state=tk.NORMAL)
+        self.txt_resumen_modelo.delete("1.0", tk.END)
+        self.txt_resumen_modelo.insert(tk.END, texto)
+        self.txt_resumen_modelo.config(state=tk.DISABLED)
+
+    def _entrenar_modelo(self) -> None:
+        if self.df_train is None or not self.columnas_entrada or not self.columna_salida:
+            messagebox.showwarning(
+                "Datos pendientes",
+                "Completa primero la carga, el preprocesado y la separación Train/Test en la pestaña 1.",
+            )
+            return
+
+        algo = self.var_algoritmo.get()
+        X_train = self.df_train[self.columnas_entrada].to_numpy(dtype=float)
+        y_train = self.df_train[self.columna_salida].to_numpy(dtype=float)
+
+        try:
+            if algo == "Regresión Lineal":
+                try:
+                    from sklearn.linear_model import LinearRegression
+
+                    modelo = LinearRegression().fit(X_train, y_train)
+                except ImportError:
+                    X_b = np.column_stack([np.ones(len(X_train)), X_train])
+                    coef, *_ = np.linalg.lstsq(X_b, y_train, rcond=None)
+                    modelo = ("ols_numpy", coef)
+            elif algo == "Ridge":
+                from sklearn.linear_model import Ridge
+
+                modelo = Ridge(alpha=1.0).fit(X_train, y_train)
+            else:
+                from sklearn.ensemble import RandomForestRegressor
+
+                modelo = RandomForestRegressor(
+                    n_estimators=100, random_state=42, n_jobs=-1
+                ).fit(X_train, y_train)
+
+            self.modelo_actual = modelo
+            self.metricas_actuales = None
+            resumen = (
+                f"Estado: Modelo entrenado correctamente.\n"
+                f"Algoritmo: {algo}\n"
+                f"Variable objetivo (Y): {self.columna_salida}\n"
+                f"Variables de entrada (X, {len(self.columnas_entrada)}): "
+                f"{', '.join(self.columnas_entrada)}\n"
+                f"Registros de entrenamiento: {len(self.df_train)}\n"
+                f"Registros de test disponibles: {len(self.df_test) if self.df_test is not None else 0}\n\n"
+                f"Pulsa '2. Evaluar en Test' para calcular las métricas."
+            )
+            self._escribir_resumen_modelo(resumen)
+            self.var_estado.set(f"Modelo '{algo}' entrenado con {len(self.df_train)} registros.")
+            messagebox.showinfo("Entrenamiento completado", f"Modelo '{algo}' entrenado correctamente.")
+        except Exception as exc:
+            messagebox.showerror("Error al entrenar", str(exc))
+            self.var_estado.set("Error durante el entrenamiento del modelo.")
+
+    def _evaluar_modelo(self) -> None:
+        if self.modelo_actual is None:
+            messagebox.showwarning("Sin modelo", "Entrena primero el modelo con el conjunto de Train.")
+            return
+        if self.df_test is None:
+            messagebox.showwarning("Sin conjunto de test", "No hay datos de test disponibles.")
+            return
+
+        X_test = self.df_test[self.columnas_entrada].to_numpy(dtype=float)
+        y_test = self.df_test[self.columna_salida].to_numpy(dtype=float)
+
+        try:
+            if isinstance(self.modelo_actual, tuple) and self.modelo_actual[0] == "ols_numpy":
+                coef = self.modelo_actual[1]
+                y_pred = np.column_stack([np.ones(len(X_test)), X_test]) @ coef
+            else:
+                y_pred = np.asarray(self.modelo_actual.predict(X_test), dtype=float)
+
+            err = y_test - y_pred
+            mae = float(np.mean(np.abs(err)))
+            rmse = float(np.sqrt(np.mean(err ** 2)))
+            ss_res = float(np.sum(err ** 2))
+            ss_tot = float(np.sum((y_test - np.mean(y_test)) ** 2))
+            r2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+            mask = np.abs(y_test) > 1e-8
+            mape = float(np.mean(np.abs(err[mask] / y_test[mask])) * 100.0) if np.any(mask) else 0.0
+
+            self.metricas_actuales = {"MAE": mae, "RMSE": rmse, "R2": r2, "MAPE": mape}
+            self.var_mae.set(f"{mae:.2f}")
+            self.var_rmse.set(f"{rmse:.2f}")
+            self.var_r2.set(f"{r2:.4f}")
+            self.var_mape.set(f"{mape:.2f} %")
+
+            resumen = (
+                f"Estado: Evaluación completada sobre el conjunto de test.\n"
+                f"Algoritmo: {self.var_algoritmo.get()}\n"
+                f"Variable objetivo (Y): {self.columna_salida}\n"
+                f"Variables de entrada (X, {len(self.columnas_entrada)}): "
+                f"{', '.join(self.columnas_entrada)}\n"
+                f"Filas Train / Test: {len(self.df_train)} / {len(self.df_test)}\n\n"
+                f"Resultados en Test:\n"
+                f"  - MAE  : {mae:.2f} MW\n"
+                f"  - RMSE : {rmse:.2f} MW\n"
+                f"  - R²   : {r2:.4f}\n"
+                f"  - MAPE : {mape:.2f} %\n"
+            )
+            self._escribir_resumen_modelo(resumen)
+            self.var_estado.set(
+                f"Evaluación completada — MAE: {mae:.2f} MW | RMSE: {rmse:.2f} MW | MAPE: {mape:.2f} %"
+            )
+        except Exception as exc:
+            messagebox.showerror("Error al evaluar", str(exc))
+            self.var_estado.set("Error durante la evaluación del modelo.")
 
 
 if __name__ == "__main__":
