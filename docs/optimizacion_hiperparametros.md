@@ -1,5 +1,3 @@
-mkdir -p docs
-cat << 'EOF' > docs/optimizacion_hiperparametros.md
 # Ajuste de hiperparámetros en modelos predictivos (HU #6 - Tarea #76)
 
 ## 1. Importancia del ajuste de hiperparámetros
@@ -25,4 +23,3 @@ Los hiperparámetros controlan la capacidad de generalización, la estabilidad y
 ## 3. Criterio aplicado al proyecto
 - **Respeto cronológico:** toda búsqueda de hiperparámetros se apoya en ventanas temporales incrementales (train/validación/test), nunca en particiones aleatorias.
 - **Selección práctica:** para el optimizador del proyecto se prioriza una rejilla acotada/aleatoria sobre el modelo disponible y la evaluación agregada en test por incremento.
-EOF
